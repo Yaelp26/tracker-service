@@ -1,0 +1,137 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum StudyProfile {
+  Visual
+  Auditivo
+  Kinestesico
+}
+
+enum AnxietyLevel {
+  Bajo
+  Medio
+  Alto
+}
+
+enum ResourceType {
+  Video
+  Audio
+  Diapositiva
+  Quiz
+  JuegoInteractivo
+  ImagenInteractiva
+  Simulacion
+  DiapositivaAdicional
+}
+
+// Estudiante temporal — sin auth real aún.
+// externalId se usará cuando el equipo de auth implemente login real.
+model Student {
+  id                  String               @id @default(cuid())
+  externalId          String?              @unique
+  tempSessionToken    String?              @unique  // UUID generado en cliente hasta que haya auth
+  name                String               @default("Estudiante")
+  profile             StudyProfile         @default(Visual)
+  anxietyLevel        AnxietyLevel         @default(Bajo)
+  profileScores       Json                 @default("{}")
+  completedDiagnostic Boolean              @default(false)
+  sessions            InteractionSession[]
+  createdAt           DateTime             @default(now())
+  updatedAt           DateTime             @updatedAt
+}
+
+// Una sesión por visita a un topic
+model InteractionSession {
+  id                String                @id @default(cuid())
+  studentId         String
+  student           Student               @relation(fields: [studentId], references: [id])
+  topicId           String
+  courseId          String
+  sessionNumber     Int                   @default(1)
+
+  // Métricas globales de ansiedad conductual
+  totalTime         Float                 @default(0)   // segundos totales en el topic
+  idleTime          Float                 @default(0)   // segundos sin actividad
+  tabSwitches       Int                   @default(0)   // cambios de pestaña
+  missedClicks      Int                   @default(0)   // clics en zonas no interactivas
+  scrollReversals   Int                   @default(0)   // veces que scrolleó hacia arriba
+  consecutiveClicks Int                   @default(0)   // clics rápidos consecutivos (<500ms)
+  anxietyLevel      AnxietyLevel?
+
+  resources         ResourceInteraction[]
+  createdAt         DateTime              @default(now())
+
+  @@index([studentId])
+  @@index([topicId])
+  @@index([courseId])
+}
+
+// Una fila por tipo de recurso dentro de la sesión
+model ResourceInteraction {
+  id             String             @id @default(cuid())
+  sessionId      String
+  session        InteractionSession @relation(fields: [sessionId], references: [id])
+  resourceType   ResourceType
+  resourceId     String
+  timeOnResource Float              @default(0)
+  completed      Boolean            @default(false)
+
+  // ── Video / Audio ──────────────────────────────────────────────
+  percentageWatched    Float?
+  timeWatched          Float?
+  timesPaused          Int?
+  timesReplayed        Int?
+
+  // ── Diapositiva ────────────────────────────────────────────────
+  totalSlides          Int?
+  slidesViewed         Int?
+  percentageViewed     Float?
+  timesReviewed        Int?
+  zoomUsed             Boolean?
+
+  // ── Quiz ───────────────────────────────────────────────────────
+  // [{questionId: string, seconds: number}]
+  timePerQuestion      Json?
+  correctAnswers       Int?
+  incorrectAnswers     Int?
+  // [{questionId: string, attempts: number}]
+  attemptsPerQuestion  Json?
+
+  // ── Juego interactivo ──────────────────────────────────────────
+  gameCompleted        Boolean?
+  timesPlayed          Int?
+  helpUsed             Boolean?
+  correctResponses     Int?
+  incorrectResponses   Int?
+  completionPercent    Float?
+
+  // ── Imagen interactiva ─────────────────────────────────────────
+  zonesMarked          Int?
+  visualAidsUsed       Boolean?
+  attemptsImage        Int?
+  correctIdentifications Int?
+
+  // ── Simulación ─────────────────────────────────────────────────
+  dataSelected         Json?
+  simulationChanges    Int?
+  attempts             Int?
+  toolsUsed            Json?
+  solutionPrecision    Float?
+
+  // ── Diapositiva adicional ──────────────────────────────────────
+  modifiedCaseResolved Boolean?
+  visualSupportUsed    Boolean?
+  reflectionTime       Float?
+  errorsIdentified     Int?
+  reflectionLevel      Int?
+
+  createdAt            DateTime @default(now())
+
+  @@index([sessionId])
+  @@index([resourceType])
+}
